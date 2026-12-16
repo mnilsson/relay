@@ -1,0 +1,7 @@
+{
+  "name": "Local Kafka",
+  "kafka": {
+    "bootstrap.servers": "localhost:9092",
+    "security.protocol": "PLAINTEXT"
+  }
+}

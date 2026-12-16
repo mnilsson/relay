@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+app=target/Relay.app
+resources="$app/Contents/Resources"
+bin="$app/Contents/MacOS"
+
+docker build -t relay-kafka:local .
+cargo build --locked --release
+mkdir -p "$bin" "$resources/web" target/Relay.iconset
+swiftc -O desktop/main.swift -o "$bin/Relay"
+cp target/release/relay "$bin/relay-kafka"
+cp desktop/Info.plist "$app/Contents/"
+cp web/* "$resources/web/"
+cp config.example.json "$resources/"
+for size in 16 32 128 256 512; do
+    for scale in 1 2; do
+        suffix=""
+        if [[ $scale == 2 ]]; then suffix="@2x"; fi
+        sips -s format png -Z "$((size * scale))" web/relay.svg \
+            --out "target/Relay.iconset/icon_${size}x${size}${suffix}.png" >/dev/null
+    done
+done
+iconutil -c icns target/Relay.iconset -o "$resources/Relay.icns"
+codesign --force --deep --sign - "$app"

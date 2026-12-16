@@ -1,0 +1,26 @@
+# Relay
+
+A read-only Kafka viewer for macOS. The window uses AppKit and WebKit. A Rust process uses librdkafka to query brokers. The two communicate over stdin and stdout. There is no HTTP listener.
+
+## Run
+
+Open Relay.app. The example connection uses `localhost:9092`. Open **Connections** to configure your broker. For Docker networks, Relay starts a temporary client container using the locally built `relay-kafka:local` image. It leaves the Kafka cluster untouched.
+
+- Open a partition on the map to read its messages. Select a single partition to set a starting offset.
+- The latest view reads the last 50 offsets per selected partition and shows up to 50 records. The combined view sorts by timestamp. Compaction and transactions can leave gaps. Search filters only the loaded batch. Fields are limited to 32 KiB each, with binary data displayed in hex.
+- Consumer lag is summed over committed offsets on visible user topics. An uncommitted partition has no measured lag. The map shows commits, not live partition ownership. Relay manually assigns partitions without subscribing or committing.
+- Press ⌘R to refresh. The default interval is 30 seconds.
+
+## Connections
+
+Click **Connections** or press ⌘, to edit a profile or add a new one. Enter a name and comma-separated bootstrap addresses. Choose **This Mac** for brokers reachable directly, or **Docker network** and enter the network name. The client must be able to reach the advertised broker addresses.
+
+**Test connection** reads cluster metadata without saving changes or switching clusters. **Save & connect** applies the profile immediately and remembers it for next launch. To switch, select a saved profile and click **Connect**. To remove an inactive profile, select it and confirm removal.
+
+The editor supports plaintext, TLS and SASL with PLAIN or SCRAM. Additional properties use librdkafka names. Passwords and property values are stored in plain text in the local user’s settings. There is no MSK IAM token provider in this build.
+
+Relay uses the previous single connection until you save profiles. It leaves the original file untouched.
+
+## Build locally
+
+Requires macOS, the Xcode command line tools, Rust 1.93 or later, OpenSSL, pkg-config, and Docker with BuildKit. Run `./build.sh` to build the Docker client and the locally signed `target/Relay.app`, then `open target/Relay.app`. The native client links against the local OpenSSL installation. Run `cargo test --locked` for the Rust tests.

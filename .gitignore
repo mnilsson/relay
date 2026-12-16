@@ -1,0 +1,4 @@
+/target/
+/config.json
+/connections.json
+.DS_Store

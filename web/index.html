@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Relay · Kafka</title>
+  <link rel="icon" href="relay.svg">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="icons.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="connections.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="#overview"><img width="34" height="34" src="relay.svg" alt="">Relay</a>
+      <nav aria-label="Kafka"></nav>
+      <div class="connection-tools">
+        <div id="connection" role="status">Connecting…</div>
+        <button id="manage" title="Connections (⌘,)">Connections</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="toolbar">
+      <div>
+        <div id="cluster"></div>
+        <h1>Overview</h1>
+      </div>
+      <div id="actions"></div>
+    </div>
+    <div id="notice" role="alert"></div>
+    <div id="content" aria-live="polite">Loading cluster metadata…</div>
+  </main>
+  <dialog aria-labelledby="detail-title"></dialog>
+  <dialog id="connections" aria-labelledby="connections-title">
+    <div class="panel-head">
+      <h2 id="connections-title">Connections</h2>
+      <button id="close-settings" aria-label="Close connections"></button>
+    </div>
+    <div class="settings-grid">
+      <aside>
+        <div id="profiles"></div>
+        <button id="new-profile" class="link">＋ Add connection</button>
+      </aside>
+      <form id="profile" autocomplete="off">
+        <label>Connection name<input name="label" placeholder="Development" required></label>
+        <label>Bootstrap servers<input name="brokers" placeholder="localhost:9092" required spellcheck="false">
+          <small>Separate multiple broker addresses with commas.</small>
+        </label>
+        <div class="pair">
+          <label>Connect from<select name="route">
+            <option value="mac">This Mac</option><option value="docker">Docker network</option>
+          </select></label>
+          <label>Security<select name="protocol">
+            <option value="PLAINTEXT">Plaintext</option><option value="SSL">TLS</option>
+            <option value="SASL_SSL">SASL over TLS</option><option value="SASL_PLAINTEXT">SASL plaintext</option>
+          </select></label>
+        </div>
+        <label id="network-field">Docker network<input name="network" placeholder="project_default" spellcheck="false"></label>
+        <div id="auth-fields">
+          <label>SASL mechanism<select name="mechanism">
+            <option>SCRAM-SHA-512</option><option>SCRAM-SHA-256</option><option>PLAIN</option>
+          </select></label>
+          <div class="pair">
+            <label>Username<input name="username" spellcheck="false"></label>
+            <label>Password<input type="password" name="password" autocomplete="off"></label>
+          </div>
+          <small>Passwords are saved locally in plain text.</small>
+        </div>
+        <details id="advanced">
+          <summary>Additional Kafka properties</summary>
+          <div id="properties"></div>
+          <button type="button" class="link" id="add-property">＋ Add property</button>
+          <small>Use librdkafka property names. Values are saved locally in plain text.</small>
+        </details>
+        <div id="feedback" role="status"></div>
+        <div class="settings-actions">
+          <button type="button" id="delete-profile">Remove</button>
+          <button type="button" id="test-profile">Test connection</button>
+          <button class="primary" id="connect">Save &amp; connect</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+</body>
+</html>
