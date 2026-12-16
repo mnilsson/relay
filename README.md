@@ -29,11 +29,18 @@ Use `./build.sh --app-only` to skip Docker. Docker network connections still req
 
 ## GitHub builds
 
-Every push and manual **Build Relay** run tests the Rust client and builds Relay for Apple silicon. Download `Relay-macOS-arm64.zip` from the run’s artifacts. The app includes OpenSSL and uses a Developer ID signature. It is not notarized, so Gatekeeper may block the downloaded app.
+Every push and manual **Build Relay** run tests the Rust client and builds Relay for Apple silicon with OpenSSL included. The workflow signs the app with Developer ID, submits it to Apple for notarization, then staples and validates the ticket before packaging. Download `Relay-macOS-arm64.zip` from the run’s artifacts.
 
-The workflow uses two repository Actions secrets. To rotate the signing identity, export the **Developer ID Application** certificate and private key together as a password-protected `.p12`, then update both secrets from the repository directory.
+To rotate the signing identity, export the **Developer ID Application** certificate and private key together as a password-protected `.p12`, then update both repository Actions secrets from the repository directory.
 
 ```sh
 base64 -i /path/to/DeveloperID.p12 | gh secret set MACOS_CERTIFICATE_P12_BASE64
 gh secret set MACOS_CERTIFICATE_PASSWORD
+```
+
+For notarization, set `APPLE_ID` to the Apple Account email for the signing team and `APPLE_APP_SPECIFIC_PASSWORD` to an [app-specific password](https://support.apple.com/en-us/102654) generated for Relay. The workflow reads the team ID from the app signature.
+
+```sh
+gh secret set APPLE_ID
+gh secret set APPLE_APP_SPECIFIC_PASSWORD
 ```

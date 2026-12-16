@@ -44,6 +44,19 @@ jobs:
           codesign "${flags[@]}" "$app"
           codesign --verify --deep --strict --verbose "$app"
 
+      - name: Notarize and staple Relay
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          app=target/Relay.app
+          team_id=$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/Relay.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/Relay.zip" --wait \
+            --apple-id "$APPLE_ID" --team-id "$team_id" --password "$APPLE_APP_SPECIFIC_PASSWORD"
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+
       - name: Package app
         run: ditto -c -k --keepParent target/Relay.app target/Relay-macOS-arm64.zip
 
