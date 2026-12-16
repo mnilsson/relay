@@ -3,12 +3,39 @@ name: Build Relay
 on:
   push:
   workflow_dispatch:
+  schedule:
+    - cron: "15 3 * * *"
+      timezone: Europe/Stockholm
 
 permissions:
   contents: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - id: release
+        name: Select release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ $GITHUB_EVENT_NAME == schedule ]]; then
+            previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?event=schedule&branch=main&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty')
+            if [[ $previous != "$GITHUB_SHA" ]]; then
+              echo "tag=nightly-$(date -u +%F)" >> "$GITHUB_OUTPUT"
+            fi
+          elif [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "tag=$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          fi
+
   macos:
+    needs: plan
+    if: github.event_name != 'schedule' || needs.plan.outputs.tag != ''
     runs-on: macos-15
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
@@ -16,10 +43,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check release version
+        if: startsWith(needs.plan.outputs.tag, 'v')
+        run: test "$GITHUB_REF_NAME" = "v$(plutil -extract CFBundleShortVersionString raw desktop/Info.plist)"
+
       - name: Locate OpenSSL
         run: echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
 
       - run: cargo test --locked --release
+      - name: Test update checks
+        run: |
+          swiftc desktop/Updates.swift tests/UpdateCheckTests.swift -o "$RUNNER_TEMP/update-tests"
+          "$RUNNER_TEMP/update-tests"
       - run: ./build.sh --app-only
 
       - name: Sign with Developer ID
@@ -65,3 +100,29 @@ jobs:
           path: target/Relay-macOS-arm64.zip
           archive: false
           if-no-files-found: error
+
+  publish:
+    needs: [plan, macos]
+    if: needs.plan.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Relay-macOS-arm64.zip
+          skip-decompress: true
+
+      - name: Publish signed ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          if [[ $TAG == nightly-* ]]; then
+            gh release create "$TAG" Relay-macOS-arm64.zip --target "$GITHUB_SHA" \
+              --prerelease --latest=false --title "Relay $TAG" --notes "Nightly build for Apple silicon."
+          else
+            gh release create "$TAG" Relay-macOS-arm64.zip --verify-tag \
+              --title "Relay $TAG" --notes "Signed and notarized for Apple silicon. Unzip Relay and move it to Applications."
+          fi

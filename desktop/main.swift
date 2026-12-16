@@ -114,6 +114,8 @@ final class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRe
             return menu
         }
         let app = menu("Relay")
+        app.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
+        app.addItem(.separator())
         app.addItem(withTitle: "Connection Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Relay", action: #selector(NSApp.hide(_:)), keyEquivalent: "h")
@@ -144,6 +146,30 @@ final class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRe
         NSApp.activate(ignoringOtherApps: true)
         let web = resources.appendingPathComponent("web")
         view.loadFileURL(web.appendingPathComponent("index.html"), allowingReadAccessTo: web)
+    }
+
+    @objc func checkForUpdates() {
+        guard window.attachedSheet == nil else { return }
+        let progress = NSAlert()
+        progress.messageText = "Checking for updates…"
+        progress.addButton(withTitle: "Cancel")
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as! String
+        let task = Task { @MainActor in
+            let result = await UpdateCheck.check(installed: version)
+            guard window.attachedSheet === progress.window else { return }
+            window.endSheet(progress.window)
+            let alert = NSAlert()
+            alert.messageText = result.title
+            alert.informativeText = result.message
+            if result.download != nil { alert.addButton(withTitle: "Download from GitHub") }
+            alert.addButton(withTitle: result.download == nil ? "OK" : "Later")
+            alert.beginSheetModal(for: window) { response in
+                if response == .alertFirstButtonReturn, let url = result.download {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        }
+        progress.beginSheetModal(for: window) { _ in task.cancel() }
     }
 
     @objc func openSettings() {

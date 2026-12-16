@@ -2,6 +2,8 @@
 
 A read-only Kafka viewer for macOS. The window uses AppKit and WebKit. A Rust process uses librdkafka to query brokers. The two communicate over stdin and stdout. There is no HTTP listener.
 
+[Download Relay for Apple silicon](https://github.com/mnilsson/relay/releases/latest/download/Relay-macOS-arm64.zip). Unzip the download and drag Relay to Applications.
+
 ## Run
 
 Open Relay.app. The example connection uses `localhost:9092`. Open **Connections** to configure your broker. For Docker networks, Relay starts a temporary client container using the locally built `relay-kafka:local` image. It leaves the Kafka cluster untouched.
@@ -10,6 +12,12 @@ Open Relay.app. The example connection uses `localhost:9092`. Open **Connections
 - The latest view reads the last 50 offsets per selected partition and shows up to 50 records. The combined view sorts by timestamp. Compaction and transactions can leave gaps. Search filters only the loaded batch. Fields are limited to 32 KiB each, with binary data displayed in hex.
 - Consumer lag is summed over committed offsets on visible user topics. An uncommitted partition has no measured lag. The map shows commits, not live partition ownership. Relay manually assigns partitions without subscribing or committing.
 - Press ⌘R to refresh. The default interval is 30 seconds.
+
+## Check for updates
+
+Choose **Relay → Check for Updates…** to compare your version with the latest stable [GitHub Release](https://github.com/mnilsson/relay/releases/latest). Relay only checks when you ask. Nightly builds are available separately as [prereleases](https://github.com/mnilsson/relay/releases).
+
+Choose **Download from GitHub** to download the ZIP in your browser. Unzip it, quit Relay, and replace the old app. Your saved connections stay in Application Support.
 
 ## Connections
 
@@ -29,7 +37,11 @@ Use `./build.sh --app-only` to skip Docker. Docker network connections still req
 
 ## GitHub builds
 
-Every push and manual **Build Relay** run tests the Rust client and builds Relay for Apple silicon with OpenSSL included. The workflow signs the app with Developer ID, submits it to Apple for notarization, then staples and validates the ticket before packaging. Download `Relay-macOS-arm64.zip` from the run’s artifacts.
+Every push and manual **Build Relay** run tests the Rust client and update checker, then builds Relay for Apple silicon with OpenSSL included. The workflow signs the app with Developer ID, submits it to Apple for notarization, then staples and validates the ticket before packaging.
+
+To publish a stable release, set `CFBundleShortVersionString` in `desktop/Info.plist` to the new version, commit it, and push a matching tag such as `v0.1.0`. The workflow publishes the signed ZIP to GitHub Releases after verifying the version.
+
+At 03:15 Europe/Stockholm, the workflow publishes a dated nightly prerelease if `main` has changed since the last successful scheduled run. The first scheduled run publishes the initial nightly.
 
 To rotate the signing identity, export the **Developer ID Application** certificate and private key together as a password-protected `.p12`, then update both repository Actions secrets from the repository directory.
 
