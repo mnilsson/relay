@@ -13,6 +13,9 @@ mkdir -p "$bin" "$resources/web" target/Relay.iconset
 swiftc -O desktop/main.swift desktop/Updates.swift -o "$bin/Relay"
 cp target/release/relay "$bin/relay-kafka"
 cp desktop/Info.plist "$app/Contents/"
+if [[ ${RELAY_RELEASE_TAG:-} == nightly-* ]]; then
+    plutil -insert RelayNightlyTag -string "$RELAY_RELEASE_TAG" "$app/Contents/Info.plist"
+fi
 cp web/* "$resources/web/"
 cp config.example.json "$resources/"
 for size in 16 32 128 256 512; do

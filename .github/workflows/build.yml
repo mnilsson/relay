@@ -56,6 +56,8 @@ jobs:
           swiftc desktop/Updates.swift tests/UpdateCheckTests.swift -o "$RUNNER_TEMP/update-tests"
           "$RUNNER_TEMP/update-tests"
       - run: ./build.sh --app-only
+        env:
+          RELAY_RELEASE_TAG: ${{ needs.plan.outputs.tag }}
 
       - name: Sign with Developer ID
         env:

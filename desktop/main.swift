@@ -92,6 +92,10 @@ final class KafkaWorker {
 }
 
 final class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithReply {
+    private var includeNightlies: Bool {
+        get { UserDefaults.standard.bool(forKey: "includeNightlies") }
+        set { UserDefaults.standard.set(newValue, forKey: "includeNightlies") }
+    }
     private var connections: [[String: Any]] = []
     private var worker: KafkaWorker!
     private var view: WKWebView!
@@ -116,7 +120,7 @@ final class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRe
         let app = menu("Relay")
         app.addItem(withTitle: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "").target = self
         app.addItem(.separator())
-        app.addItem(withTitle: "Connection Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
+        app.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").target = self
         app.addItem(.separator())
         app.addItem(withTitle: "Hide Relay", action: #selector(NSApp.hide(_:)), keyEquivalent: "h")
         app.addItem(withTitle: "Quit Relay", action: #selector(NSApp.terminate(_:)), keyEquivalent: "q")
@@ -154,8 +158,9 @@ final class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRe
         progress.messageText = "Checking for updates…"
         progress.addButton(withTitle: "Cancel")
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as! String
+        let nightly = Bundle.main.object(forInfoDictionaryKey: "RelayNightlyTag") as? String
         let task = Task { @MainActor in
-            let result = await UpdateCheck.check(installed: version)
+            let result = await UpdateCheck.check(installed: version, installedNightly: nightly, includeNightlies: includeNightlies)
             guard window.attachedSheet === progress.window else { return }
             window.endSheet(progress.window)
             let alert = NSAlert()
@@ -185,8 +190,12 @@ final class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRe
             return replyHandler(nil, "Only Relay can access Kafka.")
         }
         switch body["command"] as? String {
-        case "connections":
-            replyHandler(connections, nil)
+        case "settings":
+            replyHandler(["profiles": connections, "includeNightlies": includeNightlies], nil)
+        case "setIncludeNightlies":
+            guard let enabled = body["enabled"] as? Bool else { return replyHandler(nil, "Invalid update setting.") }
+            includeNightlies = enabled
+            replyHandler(true, nil)
         case "test":
             guard let profile = body["profile"] as? [String: Any] else {
                 return replyHandler(nil, "Missing connection.")

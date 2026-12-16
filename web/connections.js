@@ -4,6 +4,7 @@ const connections = $('#connections')
 const profile = $('#profile')
 const fields = profile.elements
 const feedback = $('#feedback')
+const nightlies = $('#include-nightlies')
 const settingsRequest = body => window.webkit.messageHandlers.kafka.postMessage(body)
 let profiles, selected, revision = 0
 
@@ -21,10 +22,24 @@ connections.onclose = () => {
 async function openConnections() {
   if (connections.open) return
   dialog.close()
-  profiles = await settingsRequest({command:'connections'})
+  const settings = await settingsRequest({command:'settings'})
+  profiles = settings.profiles
+  nightlies.checked = settings.includeNightlies
   editProfile(profiles.length ? 0 : -1)
   connections.showModal()
   fields.label.focus()
+}
+
+nightlies.onchange = async () => {
+  nightlies.disabled = true
+  try {
+    await settingsRequest({command:'setIncludeNightlies', enabled:nightlies.checked})
+  } catch (error) {
+    nightlies.checked = !nightlies.checked
+    showFeedback(error.message || String(error))
+  } finally {
+    nightlies.disabled = false
+  }
 }
 
 function updateFields() {

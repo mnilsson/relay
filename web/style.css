@@ -213,6 +213,13 @@ pre { margin: 0; background: #f5f6fb; border-radius: 8px; white-space: pre-wrap;
 #connections .panel-head { z-index: 1 }
 .settings-grid { display: grid; grid-template-columns: 29% minmax(0,1fr) }
 .settings-grid aside { background: #f7f8fc; border-right: 1px solid var(--line); padding: 14px 10px }
+.settings-grid h3 { margin: 4px 12px 10px; font-size: 13px }
+.update-setting {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px;
+  border-top: 1px solid var(--line); font-size: 13px; font-weight: 560; cursor: pointer;
+}
+.update-setting small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 400 }
+#include-nightlies { all: revert; accent-color: var(--violet); cursor: pointer }
 #profiles button { width: 100%; padding: 12px; text-align: left; overflow-wrap: anywhere; font-weight: 550; font-size: 13px; border-radius: 9px }
 #profiles button:hover { background: #eff0f8 }
 #profiles button[aria-pressed=true] { color: var(--violet); background: #ebe8ff }

@@ -35,11 +35,12 @@
   <dialog aria-labelledby="detail-title"></dialog>
   <dialog id="connections" aria-labelledby="connections-title">
     <div class="panel-head">
-      <h2 id="connections-title">Connections</h2>
-      <button id="close-settings" aria-label="Close connections"></button>
+      <h2 id="connections-title">Settings</h2>
+      <button id="close-settings" aria-label="Close settings"></button>
     </div>
     <div class="settings-grid">
       <aside>
+        <h3>Connections</h3>
         <div id="profiles"></div>
         <button id="new-profile" class="link">＋ Add connection</button>
       </aside>
@@ -82,6 +83,12 @@
         </div>
       </form>
     </div>
+    <label class="update-setting">
+      <span>Include nightly builds when checking for updates
+        <small>Nightly builds may be less stable. This setting saves automatically.</small>
+      </span>
+      <input type="checkbox" switch role="switch" id="include-nightlies">
+    </label>
   </dialog>
 </body>
 </html>

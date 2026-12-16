@@ -15,7 +15,9 @@ Open Relay.app. The example connection uses `localhost:9092`. Open **Connections
 
 ## Check for updates
 
-Choose **Relay → Check for Updates…** to compare your version with the latest stable [GitHub Release](https://github.com/mnilsson/relay/releases/latest). Relay only checks when you ask. Nightly builds are available separately as [prereleases](https://github.com/mnilsson/relay/releases).
+Choose **Relay → Check for Updates…** to compare your version with the latest stable [GitHub Release](https://github.com/mnilsson/relay/releases/latest). Relay only checks when you ask.
+
+To include [nightly builds](https://github.com/mnilsson/relay/releases), open **Relay → Settings…** (⌘,) and turn on **Include nightly builds when checking for updates**. This applies to all connections and saves immediately. When enabled, Relay checks for the most recently published stable or nightly build.
 
 Choose **Download from GitHub** to download the ZIP in your browser. Unzip it, quit Relay, and replace the old app. Your saved connections stay in Application Support.
 
