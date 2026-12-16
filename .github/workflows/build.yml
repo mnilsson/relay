@@ -1,0 +1,54 @@
+name: Build Relay
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      OPENSSL_STATIC: "1"
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Locate OpenSSL
+        run: echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+
+      - run: cargo test --locked --release
+      - run: ./build.sh --app-only
+
+      - name: Sign with Developer ID
+        env:
+          CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/relay.keychain-db"
+          p12="$RUNNER_TEMP/relay.p12"
+          keychain_password=$(openssl rand -hex 32)
+          security create-keychain -p "$keychain_password" "$keychain"
+          trap 'rm -f "$p12"; security delete-keychain "$keychain"' EXIT
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          printf %s "$CERTIFICATE" | base64 -D > "$p12"
+          security import "$p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+
+          app=target/Relay.app
+          flags=(--force --sign "Developer ID Application" --options runtime --timestamp)
+          codesign "${flags[@]}" "$app/Contents/MacOS/relay-kafka"
+          codesign "${flags[@]}" "$app"
+          codesign --verify --deep --strict --verbose "$app"
+
+      - name: Package app
+        run: ditto -c -k --keepParent target/Relay.app target/Relay-macOS-arm64.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: target/Relay-macOS-arm64.zip
+          archive: false
+          if-no-files-found: error

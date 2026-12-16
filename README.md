@@ -24,3 +24,16 @@ Relay uses the previous single connection until you save profiles. It leaves the
 ## Build locally
 
 Requires macOS, the Xcode command line tools, Rust 1.93 or later, OpenSSL, pkg-config, and Docker with BuildKit. Run `./build.sh` to build the Docker client and the locally signed `target/Relay.app`, then `open target/Relay.app`. The native client links against the local OpenSSL installation. Run `cargo test --locked` for the Rust tests.
+
+Use `./build.sh --app-only` to skip Docker. Docker network connections still require `docker build -t relay-kafka:local .` on the Mac running Relay.
+
+## GitHub builds
+
+Every push and manual **Build Relay** run tests the Rust client and builds Relay for Apple silicon. Download `Relay-macOS-arm64.zip` from the run’s artifacts. The app includes OpenSSL and uses a Developer ID signature. It is not notarized, so Gatekeeper may block the downloaded app.
+
+The workflow uses two repository Actions secrets. To rotate the signing identity, export the **Developer ID Application** certificate and private key together as a password-protected `.p12`, then update both secrets from the repository directory.
+
+```sh
+base64 -i /path/to/DeveloperID.p12 | gh secret set MACOS_CERTIFICATE_P12_BASE64
+gh secret set MACOS_CERTIFICATE_PASSWORD
+```

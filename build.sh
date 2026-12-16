@@ -5,7 +5,9 @@ app=target/Relay.app
 resources="$app/Contents/Resources"
 bin="$app/Contents/MacOS"
 
-docker build -t relay-kafka:local .
+if [[ ${1:-} != --app-only ]]; then
+    docker build -t relay-kafka:local .
+fi
 cargo build --locked --release
 mkdir -p "$bin" "$resources/web" target/Relay.iconset
 swiftc -O desktop/main.swift -o "$bin/Relay"
