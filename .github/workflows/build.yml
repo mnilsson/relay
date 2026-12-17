@@ -53,7 +53,7 @@ jobs:
       - run: cargo test --locked --release
       - name: Test update checks
         run: |
-          swiftc desktop/Updates.swift tests/UpdateCheckTests.swift -o "$RUNNER_TEMP/update-tests"
+          swiftc desktop/Updates.swift desktop/UpdateInstaller.swift tests/UpdateCheckTests.swift -o "$RUNNER_TEMP/update-tests"
           "$RUNNER_TEMP/update-tests"
       - run: ./build.sh --app-only
         env:

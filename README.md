@@ -19,7 +19,7 @@ Choose **Relay → Check for Updates…** to compare your version with the lates
 
 To include [nightly builds](https://github.com/mnilsson/relay/releases), open **Relay → Settings…** (⌘,) and turn on **Include nightly builds when checking for updates**. This applies to all connections and saves immediately. When enabled, Relay checks for the most recently published stable or nightly build.
 
-Choose **Download from GitHub** to download the ZIP in your browser. Unzip it, quit Relay, and replace the old app. Your saved connections stay in Application Support.
+Choose **Install and Restart** to download the update inside Relay. Relay checks the ZIP checksum, Developer ID signature, notarization, and release version before replacing the app and reopening it. Your saved connections stay in Application Support. Run Relay from a writable Applications folder to allow updates.
 
 ## Connections
 

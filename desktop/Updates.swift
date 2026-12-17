@@ -1,12 +1,25 @@
 import Foundation
 
+struct RelayUpdate: Equatable {
+    let tag: String
+    let digest: String
+
+    static let filename = "Relay-macOS-arm64.zip"
+    var url: URL {
+        URL(string: "https://github.com/mnilsson/relay/releases/download/\(tag)/\(Self.filename)")!
+    }
+}
+
 struct UpdateCheck {
     let title: String
     let message: String
-    var download: URL? = nil
+    var update: RelayUpdate? = nil
 
     private struct Release: Decodable {
-        struct Asset: Decodable { let name: String }
+        struct Asset: Decodable {
+            let name: String
+            let digest: String?
+        }
         let tag_name: String
         let prerelease: Bool
         let published_at: String?
@@ -49,14 +62,14 @@ struct UpdateCheck {
                 return UpdateCheck(title: "Relay is up to date", message: "You’re running Relay \(current).")
             }
 
-            let zip = "Relay-macOS-arm64.zip"
-            guard release.assets.contains(where: { $0.name == zip }) else {
+            guard let digest = release.assets.first(where: { $0.name == RelayUpdate.filename })?.digest,
+                  digest.hasPrefix("sha256:") else {
                 return UpdateCheck(title: "Download unavailable",
-                                   message: "Relay \(version) has no Apple silicon download on GitHub.")
+                                   message: "GitHub has no Apple silicon download with a checksum for Relay \(version).")
             }
             return UpdateCheck(title: "Relay \(version) is available",
-                               message: "You’re running Relay \(current). Download the ZIP, quit Relay, then replace the app.",
-                               download: URL(string: "https://github.com/mnilsson/relay/releases/download/\(release.tag_name)/\(zip)"))
+                               message: "You’re running Relay \(current). Relay will download and verify the update, then restart. Your saved connections will stay in place.",
+                               update: RelayUpdate(tag: release.tag_name, digest: digest))
         } catch {
             return UpdateCheck(title: "Couldn’t check for updates",
                                message: "Relay couldn’t get the latest release from GitHub. Try again later.")

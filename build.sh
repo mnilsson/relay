@@ -10,7 +10,7 @@ if [[ ${1:-} != --app-only ]]; then
 fi
 cargo build --locked --release
 mkdir -p "$bin" "$resources/web" target/Relay.iconset
-swiftc -O desktop/main.swift desktop/Updates.swift -o "$bin/Relay"
+swiftc -O desktop/main.swift desktop/Updates.swift desktop/UpdateInstaller.swift -o "$bin/Relay"
 cp target/release/relay "$bin/relay-kafka"
 cp desktop/Info.plist "$app/Contents/"
 if [[ ${RELAY_RELEASE_TAG:-} == nightly-* ]]; then

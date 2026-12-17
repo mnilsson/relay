@@ -166,12 +166,42 @@ final class Relay: NSObject, NSApplicationDelegate, WKScriptMessageHandlerWithRe
             let alert = NSAlert()
             alert.messageText = result.title
             alert.informativeText = result.message
-            if result.download != nil { alert.addButton(withTitle: "Download from GitHub") }
-            alert.addButton(withTitle: result.download == nil ? "OK" : "Later")
-            alert.beginSheetModal(for: window) { response in
-                if response == .alertFirstButtonReturn, let url = result.download {
-                    NSWorkspace.shared.open(url)
+            if result.update != nil { alert.addButton(withTitle: "Install and Restart") }
+            alert.addButton(withTitle: result.update == nil ? "OK" : "Later")
+            alert.beginSheetModal(for: window) { [self] response in
+                if response == .alertFirstButtonReturn, let update = result.update {
+                    install(update)
                 }
+            }
+        }
+        progress.beginSheetModal(for: window) { _ in task.cancel() }
+    }
+
+    private func install(_ update: RelayUpdate) {
+        let progress = NSAlert()
+        progress.messageText = "Downloading and verifying Relay…"
+        let cancel = progress.addButton(withTitle: "Cancel")
+        let task = Task { @MainActor in
+            do {
+                try await RelayUpdate.install(over: Bundle.main.bundleURL) { directory in
+                    let app = try await update.download(into: directory)
+                    guard window.attachedSheet === progress.window else { throw CancellationError() }
+                    cancel.isEnabled = false
+                    return app
+                } launch: { app in
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.createsNewApplicationInstance = true
+                    _ = try await NSWorkspace.shared.openApplication(at: app, configuration: config)
+                }
+                window.endSheet(progress.window)
+                NSApp.terminate(nil)
+            } catch {
+                guard window.attachedSheet === progress.window else { return }
+                window.endSheet(progress.window)
+                let alert = NSAlert()
+                alert.messageText = "Couldn’t install the update"
+                alert.informativeText = error.localizedDescription
+                alert.beginSheetModal(for: window, completionHandler: nil)
             }
         }
         progress.beginSheetModal(for: window) { _ in task.cancel() }
