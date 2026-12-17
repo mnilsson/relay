@@ -19,7 +19,7 @@ const lag = commits => total(commits.map(c => c.lag))
 const messageLink = (name, id) => '#messages?' + new URLSearchParams({topic:name, ...(id == null ? {} : {partition:id})})
 const table = (labels, rows) => `<div class="scroll"><table><thead><tr>${labels.map(l => `<th>${l}</th>`).join('')}</tr></thead>
   <tbody>${rows.join('')}</tbody></table></div>`
-let cluster, page, topic, records = [], updated, timer, request = 0
+let cluster, page, topic, batch, updated, pendingCluster, timer, request = 0
 let interval = 30
 const params = () => new URLSearchParams(location.hash.split('?')[1])
 
@@ -35,7 +35,8 @@ function topicOptions() {
 }
 
 function actions() {
-  const time = updated ? `<span class="updated">Updated ${updated.toLocaleTimeString()}</span>` : ''
+  const timestamp = page === 'messages' ? currentBatch()?.updated : updated
+  const time = timestamp ? `<span class="updated">Updated ${timestamp.toLocaleTimeString()}</span>` : ''
   const refresh = `<div class="refresh"><button title="Refresh now" aria-label="Refresh now" id="reload">${icon('refresh',16)}</button>
     <select aria-label="Auto-refresh" title="Auto-refresh" id="interval">
       ${[0,10,30,60].map(s => `<option value="${s}" ${interval === s ? 'selected' : ''}>${s ? s+'s' : 'Off'}</option>`).join('')}
@@ -148,7 +149,9 @@ function groupDetail(g) {
 
 function topicsPanel(filter) {
   const topics = cluster.topics.filter(t => t.name.toLowerCase().includes(filter))
-  return topics.map(t => `<details class="panel" ${t === topic || topics.length === 1 ? 'open' : ''}>
+  const expanded = new Map([...content.querySelectorAll('details')].map(d => [d.dataset.topic, d.open]))
+  const isOpen = t => topics.length === 1 || (expanded.get(t.name) ?? (t === topic))
+  return topics.map(t => `<details class="panel" data-topic="${esc(t.name)}" ${isOpen(t) ? 'open' : ''}>
     <summary><span class="name">${icon('next',15)}${icon('topics')}${esc(t.name)}</span> ${topicStatus(t.partitions)}</summary>
     ${table(['Partition','Leader','Replicas','In sync','Start offset','End offset',''], t.partitions.map(p => `<tr>
       <td>${p.id}</td><td>${p.leader === -1 ? '—' : p.leader}</td><td>${p.replicas.join(', ')}</td>
@@ -157,33 +160,53 @@ function topicsPanel(filter) {
   </details>`).join('') || empty('No matching topics.')
 }
 
-function filterable(render, placeholder, prior) {
-  content.innerHTML = `<label class="search">${icon('search')}<input type="search" placeholder="${placeholder}"></label><div id="results"></div>`
+function filterable(render, placeholder) {
+  if (!$('#results')) content.innerHTML = `<label class="search">${icon('search')}<input type="search" placeholder="${placeholder}"></label><div id="results"></div>`
   const input = $('.search input')
-  input.value = prior
   input.oninput = () => $('#results').innerHTML = render(input.value.toLowerCase())
   input.oninput()
 }
 
-function messageControls(prior) {
+function messageRequest() {
+  const query = params()
+  return {
+    command: 'messages', topic: query.get('topic') ?? topic?.name,
+    partition: query.has('partition') ? Number(query.get('partition')) : null,
+    offset: query.has('offset') ? Number(query.get('offset')) : null
+  }
+}
+
+function currentBatch() {
+  if (!batch || !topic) return null
+  const {topic:name, partition, offset} = messageRequest()
+  if (name !== topic.name || partition != null && !topic.partitions.some(p => p.id === partition)) return null
+  return batch.topic === name && batch.partition === partition && batch.offset === offset ? batch : null
+}
+
+function messageControls() {
   if (!topic) { content.innerHTML = empty('No user topics found.'); return }
   const query = params()
   const id = query.get('partition')
   const offset = query.get('offset')
-  content.innerHTML = `<form class="panel controls">
+  const existing = $('form.controls')
+  if (!existing) content.innerHTML = `<form class="panel controls"></form>
+    <section class="panel"><div class="panel-head"><h2>Messages <span class="count"></span></h2>
+    <label class="search">${icon('search')}<input type="search" placeholder="Search keys and values"></label></div>
+    <div id="results"></div><footer>Up to 50 records · ${offset == null ? 'Latest offsets' : 'From offset ' + esc(offset)} · Search covers loaded records only</footer></section>`
+  if (!existing || !currentBatch()) messageResults(true)
+  const form = $('form.controls')
+  if (form.dataset.edited || form.contains(document.activeElement)) return
+  form.innerHTML = `
     <label>Topic<select name="topic">${topicOptions()}</select></label>
     <label>Partition<select name="partition"><option value="">All partitions</option>
       ${topic.partitions.map(p => `<option value="${p.id}" ${String(p.id) === id ? 'selected' : ''}>Partition ${p.id}</option>`).join('')}</select></label>
     <label>Start offset<input type="number" min="0" name="offset" value="${esc(offset ?? '')}" placeholder="Latest" ${id == null ? 'disabled' : ''}></label>
-    <button class="primary">Fetch messages</button></form>
-    <section class="panel"><div class="panel-head"><h2>Messages <span class="count">${records.length}</span></h2>
-    <label class="search">${icon('search')}<input type="search" placeholder="Search keys and values"></label></div>
-    <div id="results"></div><footer>Up to 50 records · ${offset == null ? 'Latest offsets' : 'From offset ' + esc(offset)} · Search covers loaded records only</footer></section>`
-  const form = $('form.controls')
+    <button class="primary">Fetch messages</button>`
   const select = form.elements.partition
   const input = form.elements.offset
   form.elements.topic.onchange = () => {
     const target = cluster.topics.find(t => t.name === form.elements.topic.value)
+    if (!target) return
     select.innerHTML = '<option value="">All partitions</option>' + target.partitions.map(p => `<option value="${p.id}">Partition ${p.id}</option>`).join('')
     select.onchange()
   }
@@ -192,11 +215,20 @@ function messageControls(prior) {
   form.onsubmit = e => {
     e.preventDefault()
     const url = messageLink(form.elements.topic.value, select.value || null) + (input.value ? '&offset='+encodeURIComponent(input.value) : '')
-    if (url === location.hash) load(true)
+    if (url === location.hash) { delete form.dataset.edited; load(true) }
     else location.hash = url
   }
+}
+
+function messageResults(loading) {
+  const records = currentBatch()?.records
   const search = $('.search input')
-  search.value = prior
+  $('.count').textContent = records?.length ?? '—'
+  if (!records) {
+    search.oninput = null
+    $('#results').innerHTML = empty(loading ? 'Loading messages…' : 'Could not load messages.')
+    return
+  }
   search.oninput = () => {
     const filter = search.value.toLowerCase()
     const rows = records.flatMap((m,i) => {
@@ -239,7 +271,7 @@ content.onclick = e => {
   const target = e.target.closest('[data-message],[data-group]')
   if (!target) return
   if (target.dataset.group != null) groupDetail(cluster.groups[target.dataset.group])
-  else messageDetail(records[target.dataset.message])
+  else messageDetail(batch.records[target.dataset.message])
 }
 
 function schedule() {
@@ -250,69 +282,80 @@ function schedule() {
   }, interval * 1000)
 }
 
+function renderCluster(selected) {
+  topic = cluster.topics.find(t => t.name === selected) || cluster.topics[0]
+  $('#notice').textContent = cluster.warnings.join(' · ')
+  switch (page) {
+    case 'overview': overview(); break
+    case 'groups': filterable(f => groupsPanel(false,f),'Search consumer groups'); break
+    case 'topics': filterable(topicsPanel,'Search topics'); break
+    case 'brokers':
+      content.innerHTML = '<section class="panel">' + table(['Broker ID','Host','Port','Leaders'],
+        cluster.brokers.map(b => `<tr><td>${b.id}</td><td>${esc(b.host)}</td><td>${b.port}</td>
+        <td>${cluster.topics.flatMap(t => t.partitions).filter(p => p.leader === b.id).length}</td></tr>`)) + '</section>'
+      break
+    case 'messages': messageControls(); break
+  }
+}
+
 async function load(refresh = false) {
   const current = ++request
   clearTimeout(timer)
-  page = location.hash.slice(1).split('?')[0] || 'overview'
-  if (![...Object.keys(pages),'brokers'].includes(page)) page = 'overview'
-  const title = page === 'overview' ? 'Cluster overview' : pages[page] || 'Brokers'
-  document.title = title + ' · Relay'
-  $('h1').textContent = title
-  $('nav').innerHTML = Object.entries(pages).map(([id,label]) => `<a href="#${id}" ${page === id ? 'aria-current="page"' : ''}>${icon(id,17)}${label}</a>`).join('')
-  const prior = refresh ? $('.search input')?.value || '' : ''
+  const selected = params().get('topic')
   if (!refresh) {
+    page = location.hash.slice(1).split('?')[0] || 'overview'
+    if (![...Object.keys(pages),'brokers'].includes(page)) page = 'overview'
+    const title = page === 'overview' ? 'Cluster overview' : pages[page] || 'Brokers'
+    document.title = title + ' · Relay'
+    $('h1').textContent = title
+    $('nav').innerHTML = Object.entries(pages).map(([id,label]) => `<a href="#${id}" ${page === id ? 'aria-current="page"' : ''}>${icon(id,17)}${label}</a>`).join('')
     dialog.close()
-    content.innerHTML = empty('Loading…')
-    $('#actions').innerHTML = ''
+    content.replaceChildren()
+    if (cluster) {
+      renderCluster(selected)
+      actions()
+    } else {
+      content.innerHTML = empty('Loading…')
+      $('#actions').innerHTML = ''
+      $('#notice').textContent = ''
+    }
   }
-  $('#notice').textContent = ''
   $('#reload')?.classList.add('loading')
   try {
-    const next = await get({command:'cluster'})
+    // The Kafka worker is serial. Rapid navigation can share one snapshot.
+    pendingCluster ??= get({command:'cluster'})
+    const next = await pendingCluster
     if (current !== request) return
+    pendingCluster = null
     cluster = next
     cluster.topics.sort((a,b) => a.name.localeCompare(b.name))
     for (const t of cluster.topics) t.partitions.sort((a,b) => a.id - b.id)
-    const query = params()
-    const selected = query.get('topic') || (refresh && topic?.name)
-    topic = cluster.topics.find(t => t.name === selected) || cluster.topics[0]
     $('#cluster').innerHTML = icon('cluster',15) + esc(cluster.name)
     $('#connection').innerHTML = badge('Connected')
     updated = new Date()
-    $('#notice').textContent = cluster.warnings.join(' · ')
-    switch (page) {
-      case 'overview': overview(); break
-      case 'groups': filterable(f => groupsPanel(false,f),'Search consumer groups',prior); break
-      case 'topics': filterable(topicsPanel,'Search topics',prior); break
-      case 'brokers':
-        content.innerHTML = '<section class="panel">' + table(['Broker ID','Host','Port','Leaders'],
-          cluster.brokers.map(b => `<tr><td>${b.id}</td><td>${esc(b.host)}</td><td>${b.port}</td>
-          <td>${cluster.topics.flatMap(t => t.partitions).filter(p => p.leader === b.id).length}</td></tr>`)) + '</section>'
-        break
-      case 'messages': {
-        if (query.has('topic') && query.get('topic') !== topic?.name) throw new Error('Topic unavailable')
-
-        const batch = topic ? await get({
-          command: 'messages', topic: topic.name,
-          partition: query.has('partition') ? Number(query.get('partition')) : null,
-          offset: query.has('offset') ? Number(query.get('offset')) : null
-        }) : []
+    renderCluster(selected || topic?.name)
+    if (page === 'messages') {
+      if (selected != null && selected !== topic?.name) throw new Error('Topic unavailable')
+      if (topic) {
+        const payload = messageRequest()
+        const records = await get(payload)
         if (current !== request) return
-        records = batch
-        messageControls(prior)
-        break
+        batch = {...payload, records, updated:new Date()}
+        messageResults(false)
       }
     }
   } catch (error) {
     if (current !== request) return
     $('#notice').textContent = error.message || String(error)
     $('#connection').innerHTML = badge('Read failed','warn')
-    if (!refresh) {
-      if (page === 'messages' && topic) { records = []; messageControls(prior) }
-      else content.innerHTML = empty('Could not load cluster data. Check your connection in Connections.')
-    }
+    if (!cluster) content.innerHTML = empty('Could not load cluster data. Check your connection in Connections.')
+    else if (page === 'messages' && topic && !currentBatch()) messageResults(false)
   } finally {
-    if (current === request) { actions(); schedule() }
+    if (current === request) {
+      pendingCluster = null
+      actions()
+      schedule()
+    }
   }
 }
 
