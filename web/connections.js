@@ -180,8 +180,7 @@ profile.onsubmit = async e => {
     await settingsRequest({command:'save', profiles:[next,...profiles.filter((_,i) => i !== selected)]})
     connections.close()
     // Never leave old offsets or payloads on screen when the new broker is unreachable.
-    cluster = topic = updated = null
-    records = []
+    cluster = topic = updated = pendingCluster = batch = null
     $('#cluster').textContent = next.name
     $('#connection').textContent = 'Connecting…'
     history.replaceState(null,'','#overview')
